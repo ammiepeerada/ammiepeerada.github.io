@@ -1,0 +1,122 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Mali;src:url(../fonts/mali-thai-700-normal.woff) format('woff');font-weight:700;unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC;}
+@font-face{font-family:Mali;src:url(../fonts/mali-latin-700-normal.woff) format('woff');font-weight:700;unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2212,U+2215;}
+@font-face{font-family:Fredoka;src:url(../fonts/fredoka-latin-700-normal.woff) format('woff');font-weight:700;}
+:root{--green:#027333;--green2:#2FA35A;--mint:#CFEFD9;--yellow:#FFE29A;--pink:#FFB5C5;--sky:#A0D8EF;--cream:#FFF9EE;--ink:#1E2A22;}
+html,body{margin:0;padding:0;background:transparent;}
+#stage{width:1080px;height:1920px;position:relative;overflow:hidden;font-family:Mali,'Noto Color Emoji',sans-serif;font-weight:700;color:var(--ink);}
+.bg{position:absolute;inset:0;background:var(--cream);}
+.blob{position:absolute;border-radius:50%;filter:blur(2px);}
+.abs{position:absolute;left:0;right:0;text-align:center;}
+.pill{display:inline-block;padding:22px 54px;border-radius:999px;background:#fff;box-shadow:0 10px 0 rgba(2,115,51,.18),0 18px 40px rgba(0,0,0,.08);}
+.num{font-family:Fredoka,Mali,sans-serif;}
+.card{position:absolute;left:50%;top:50%;width:760px;height:760px;margin:-380px 0 0 -380px;border-radius:120px;background:#fff;
+  box-shadow:0 22px 0 var(--green),0 40px 80px rgba(0,0,0,.12);display:flex;align-items:center;justify-content:center;}
+.timer{position:absolute;top:110px;right:70px;background:var(--green);color:#fff;border-radius:40px;padding:14px 34px;font-size:64px;font-family:Fredoka,Mali;}
+.dots{position:absolute;left:0;right:0;bottom:350px;text-align:center;}
+.dot{display:inline-block;width:34px;height:34px;border-radius:50%;margin:0 14px;background:#e3e8e2;}
+.conf{position:absolute;width:26px;height:40px;border-radius:6px;}
+</style></head>
+<body><div id="stage"></div>
+<script>
+const W=1080,H=1920;
+const st=document.getElementById('stage');
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const lin=(t,a,b)=>clamp((t-a)/(b-a));
+const easeOut=x=>1-Math.pow(1-x,3);
+const back=x=>{const c=1.9;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2);};
+const elastic=x=>x<=0?0:x>=1?1:Math.pow(2,-10*x)*Math.sin((x*10-0.75)*(2*Math.PI/3))+1;
+function rnd(seed){let s=seed;return()=>{s=(s*16807)%2147483647;return(s-1)/2147483646;};}
+
+function bg(t,html=''){
+  const b=[[160,260,420,'var(--mint)'],[940,520,360,'var(--yellow)'],[120,1500,380,'var(--pink)'],[960,1700,460,'var(--sky)'],[560,980,260,'var(--yellow)']];
+  return `<div class="bg"></div>`+b.map(([x,y,r,c],i)=>{const dx=Math.sin(t*0.8+i)*24,dy=Math.cos(t*0.7+i*2)*24;
+    return `<div class="blob" style="left:${x-r/2+dx}px;top:${y-r/2+dy}px;width:${r}px;height:${r}px;background:${c};opacity:.55"></div>`}).join('')+html;
+}
+// soroban abacus SVG: values per rod
+function abacus(vals,w=760,glow=false){
+  const n=vals.length,rw=w/(n+0.6),h=w*0.62,bw=rw*0.78,bh=h*0.11,beamY=h*0.33;
+  const cols=['#E8505B','#3B82C4','#F5B700','#2FA35A','#9B5DE5','#E8505B','#3B82C4'];
+  let s=`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">`;
+  s+=`<rect x="4" y="4" width="${w-8}" height="${h-8}" rx="28" fill="${glow?'rgba(255,255,255,.55)':'#fff'}" stroke="#8B5A2B" stroke-width="16"/>`;
+  for(let i=0;i<n;i++){const x=rw*0.8+i*rw;s+=`<line x1="${x}" y1="20" x2="${x}" y2="${h-20}" stroke="#B88A5A" stroke-width="7"/>`;}
+  s+=`<rect x="12" y="${beamY-8}" width="${w-24}" height="16" fill="#8B5A2B"/>`;
+  vals.forEach((v,i)=>{const x=rw*0.8+i*rw,c=cols[i%cols.length];const up=v>=5,low=v%5;
+    const by=up?beamY-8-bh-2:24; s+=`<rect x="${x-bw/2}" y="${by}" width="${bw}" height="${bh}" rx="${bh/2}" fill="${c}"/>`;
+    for(let k=0;k<4;k++){const active=k<low;const y=active?beamY+10+k*(bh+3):h-24-(4-k)*(bh+3)+3;
+      s+=`<rect x="${x-bw/2}" y="${y}" width="${bw}" height="${bh}" rx="${bh/2}" fill="${c}"/>`;}
+  });
+  return s+'</svg>';
+}
+function confetti(t,t0,seed=7){
+  if(t<t0)return'';const r=rnd(seed);const cs=['#027333','#FFB5C5','#FFE29A','#A0D8EF','#E8505B','#F5B700'];let s='';
+  for(let i=0;i<90;i++){const x0=r()*W,vy=500+r()*700,vx=(r()-.5)*500,rot=r()*720,c=cs[i%cs.length],dt=t-t0;
+    const x=x0+vx*dt,y=-80+(r()*300)+vy*dt+200*dt*dt;s+=`<div class="conf" style="left:${x}px;top:${y}px;background:${c};transform:rotate(${rot*dt+i*20}deg)"></div>`;}
+  return s;
+}
+const LOGO='../kit/logo_transparent.png';
+
+const scenes={
+ intro:{dur:3,render(t){
+   const p=elastic(lin(t,0.1,1.1)),tag=easeOut(lin(t,0.9,1.4)),tag2=easeOut(lin(t,1.2,1.7));
+   const beads=[0,1,2,3,4].map(i=>{const y=Math.sin(t*6+i*.9)*18*lin(t,1.4,1.8);const c=['#E8505B','#3B82C4','#F5B700','#2FA35A','#9B5DE5'][i];
+     return `<div style="display:inline-block;width:92px;height:56px;border-radius:30px;margin:0 12px;background:${c};transform:translateY(${y}px) scale(${easeOut(lin(t,1.3+i*.08,1.6+i*.08))})"></div>`}).join('');
+   return bg(t,`<img src="${LOGO}" style="position:absolute;left:${(W-820)/2}px;top:560px;width:820px;transform:scale(${p}) rotate(${(1-p)*-8}deg);transform-origin:50% 60%">
+    <div class="abs" style="top:1180px;opacity:${tag};transform:translateY(${(1-tag)*60}px)"><span class="pill" style="font-size:72px;color:var(--green)">คณิตคิดเร็ว &amp; จินตคณิต</span></div>
+    <div class="abs" style="top:1360px;opacity:${tag2};font-size:52px;">สนุก<span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:var(--green);margin:0 18px;vertical-align:middle"></span>คิดไว<span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:var(--green);margin:0 18px;vertical-align:middle"></span>มั่นใจ</div>
+    <div class="abs" style="top:1500px">${beads}</div>`);}},
+ flash:{dur:11.5,render(t,{alpha}={}){
+   const nums=[25,87,46,132,140],T0=1.6,step=1.0,show=0.82,qT=T0+nums.length*step,aT=qT+1.6;
+   let center='',sub='';
+   if(t<T0){const p=back(lin(t,0.15,0.6));center=`<div style="font-size:120px;color:var(--green);transform:scale(${p})">พร้อมไหม?</div>`;
+     sub=`<div style="font-size:60px;opacity:${lin(t,0.6,0.9)}">บวกเลขในใจตามนะ</div>`;}
+   else if(t<qT){const i=Math.floor((t-T0)/step),lt=(t-T0)-i*step;const vis=lt<show;const p=back(lin(lt,0,0.18));
+     center=vis?`<div class="num" style="font-size:${nums[i]>99?300:340}px;color:var(--ink);transform:scale(${p})">${nums[i]}</div>`:'';}
+   else if(t<aT){const p=back(lin(t,qT,qT+0.3));const d=Math.floor((t-qT)/0.4)%4;
+     center=`<div class="num" style="font-size:280px;color:var(--green);transform:scale(${p})">= ?</div>`;sub=`<div style="font-size:64px">คิดในใจ${'.'.repeat(d)}</div>`;}
+   else{const p=elastic(lin(t,aT,aT+0.8));center=`<div class="num" style="font-size:300px;color:var(--green);transform:scale(${p})">430</div>`;
+     sub=`<div style="font-size:84px;transform:scale(${back(lin(t,aT+0.3,aT+0.7))})">ถูกไหมเอ่ย? 🎉</div>`;}
+   const idx=t<T0?-1:Math.min(nums.length,Math.floor((t-T0)/step)+1);
+   const dots=`<div class="dots">${nums.map((n,i)=>`<span class="dot" style="background:${i<idx?'var(--green)':'#e3e8e2'}"></span>`).join('')}</div>`;
+   const secs=Math.max(0,Math.min(t,aT)-T0);
+   const timer=`<div class="timer">⏱ ${secs.toFixed(1)}</div>`;
+   const cardShift=t>=aT?Math.sin((t-aT)*30)*12*Math.max(0,1-(t-aT)*3):0;
+   const core=`${confetti(t,aT)}<div class="card" style="transform:translateX(${cardShift}px)">${center}</div>
+     <div class="abs" style="top:1520px">${sub}</div>${t>=T0&&t<qT?dots:''}${timer}`;
+   if(alpha)return core;
+   return bg(t,`<img src="${LOGO}" style="position:absolute;left:60px;top:90px;width:260px">
+     <div class="abs" style="top:330px"><span class="pill" style="font-size:70px;color:var(--green)">ท้าคิดตาม! 🧠</span></div>${core}`);}},
+ outro:{dur:4,render(t){
+   const p=back(lin(t,0,0.5)),b=back(lin(t,0.5,0.9)),pulse=1+0.06*Math.sin(Math.max(0,t-1)*8),q=easeOut(lin(t,1.1,1.6));
+   const tap=t>1.8&&t<2.6?Math.sin((t-1.8)*Math.PI/0.8):0;
+   return bg(t,`<img src="${LOGO}" style="position:absolute;left:${(W-700)/2}px;top:260px;width:700px;transform:scale(${p})">
+     <div class="abs" style="top:820px;font-size:76px;transform:scale(${b})">ฝากกดติดตามด้วยนะคะ 💚</div>
+     <div class="abs" style="top:960px"><span style="display:inline-block;background:#E8505B;color:#fff;font-size:80px;padding:26px 90px;border-radius:999px;box-shadow:0 12px 0 #b23440;transform:scale(${b*pulse*(1-0.08*tap)})">+ ติดตาม</span>
+     <span style="position:absolute;margin-left:-80px;margin-top:110px;font-size:120px;opacity:${lin(t,1.5,1.8)};transform:translateY(${-tap*30}px)">👆</span></div>
+     <div class="abs" style="top:1320px;opacity:${q};transform:translateY(${(1-q)*50}px)"><div class="pill" style="font-size:58px">ตอบในคอมเมนต์ 💬<br><span class="num" style="font-size:110px;color:var(--green)">12 + 35 + 8 = ?</span></div></div>`);}},
+ // ---- static transparent stickers ----
+ card_step1:{w:1080,h:300,render(){return `<div class="abs" style="top:60px"><span class="pill" style="font-size:72px"><span style="color:var(--green)">ขั้นที่ 1</span> เรียนกับลูกคิดจริง</span></div>`;}},
+ card_step2:{w:1080,h:300,render(){return `<div class="abs" style="top:60px"><span class="pill" style="font-size:72px"><span style="color:var(--green)">ขั้นที่ 2</span> จำภาพลูกคิดในหัว</span></div>`;}},
+ card_hook:{w:1080,h:420,render(){return `<div class="abs" style="top:50px;font-size:96px;line-height:1.35;color:#fff;-webkit-text-stroke:0;text-shadow:0 0 0 #000,6px 6px 0 var(--green),-6px -6px 0 var(--green),6px -6px 0 var(--green),-6px 6px 0 var(--green),0 8px 0 var(--green),0 14px 24px rgba(0,0,0,.25)">น้องคิดเลข<br>โดยไม่ใช้อะไรเลย 😱</div>`;}},
+ card_practice:{w:1080,h:300,render(){return `<div class="abs" style="top:60px"><span class="pill" style="font-size:72px;background:var(--yellow)">⏰ ฝึกวันละ <span style="color:var(--green)">15 นาที</span></span></div>`;}},
+ card_win:{w:1080,h:420,render(){return `<div class="abs" style="top:40px;font-size:200px;color:#F5B700;text-shadow:8px 8px 0 var(--green),-8px -8px 0 var(--green),8px -8px 0 var(--green),-8px 8px 0 var(--green),0 16px 0 var(--green)">ชนะ! 🏆</div>`;}},
+ card_answer:{w:1080,h:420,render(){return `<div class="abs" style="top:60px"><span class="pill num" style="font-size:200px;color:var(--green);padding:10px 90px">430</span></div>`;}},
+ thought_abacus:{w:1000,h:820,render(){
+   return `<svg style="position:absolute;left:0;top:0" width="1000" height="820"><g fill="rgba(255,255,255,.88)" stroke="#027333" stroke-width="8">
+     <ellipse cx="500" cy="330" rx="470" ry="310"/><circle cx="330" cy="690" r="50"/><circle cx="250" cy="780" r="28"/></g></svg>
+     <div style="position:absolute;left:210px;top:130px;opacity:.95">${abacus([0,4,3,0],580,true)}</div>`;}},
+ lower_third:{w:1080,h:260,render(){return `<div style="position:absolute;left:50px;top:40px;display:flex;align-items:center;background:#fff;border-radius:40px;padding:18px 44px 18px 18px;box-shadow:0 10px 0 rgba(2,115,51,.25)">
+   <div style="width:210px;height:150px;border-radius:30px;background:var(--mint);display:flex;align-items:center;justify-content:center"><img src="${LOGO}" style="width:180px"></div>
+   <div style="margin-left:30px"><div style="font-size:60px;color:var(--green)">ครูแอมมี่</div><div style="font-size:42px">Tonkla for Kids<span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:var(--green);margin:0 18px;vertical-align:middle"></span>จินตคณิต</div></div></div>`;}},
+ watermark:{w:420,h:300,render(){return `<img src="${LOGO}" style="position:absolute;left:10px;top:10px;width:400px;opacity:.85">`;}},
+ thumbnail:{w:1080,h:1920,render(){return bg(0.4,`<img src="${LOGO}" style="position:absolute;left:60px;top:90px;width:300px">
+   <div class="abs" style="top:380px;font-size:124px;line-height:1.55;color:#fff;text-shadow:8px 8px 0 var(--green),-8px -8px 0 var(--green),8px -8px 0 var(--green),-8px 8px 0 var(--green),0 14px 0 var(--green)">น้อง 7 ขวบ<br>vs <span style="color:#FFE29A">เครื่องคิดเลข</span></div>
+   <div style="position:absolute;left:160px;top:960px">${abacus([0,4,3,0],760)}</div>
+   <div class="abs" style="top:1500px"><span class="pill num" style="font-size:100px;color:var(--green)">25+87+46+132+140</span></div>
+   <div class="abs" style="top:1710px;font-size:90px">ใครเร็วกว่า? ⏱</div>`);}},
+};
+window.SCENES=scenes;
+window.renderScene=(name,t,opts)=>{const s=scenes[name];st.style.width=(s.w||W)+'px';st.style.height=(s.h||H)+'px';st.innerHTML=s.render(t,opts||{});};
+</script></body></html>
